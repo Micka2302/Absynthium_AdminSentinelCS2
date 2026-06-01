@@ -52,6 +52,10 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
                    parameters[0].ParameterType.FullName == "CounterStrikeSharp.API.Modules.Entities.SteamID" &&
                    parameters[1].ParameterType == typeof(string[]);
         });
+    private static readonly ConstructorInfo? SteamIdCtorUlong = SteamIdRuntimeType?.GetConstructor(new[] { typeof(ulong) });
+    private static readonly ConstructorInfo? SteamIdCtorLong = SteamIdRuntimeType?.GetConstructor(new[] { typeof(long) });
+    private static readonly ConstructorInfo? SteamIdCtorString = SteamIdRuntimeType?.GetConstructor(new[] { typeof(string) });
+    private static readonly MethodInfo? SteamIdParseMethod = SteamIdRuntimeType?.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(string) }, null);
 
     private const string DefaultPermRoot = "@css/root";
     private const string DefaultPermEnemyMonitor = "@css/ban";
@@ -112,6 +116,7 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
     private int _lastRealPlayerCount;
     private int _initializePlayersRetryCount;
     private bool _adminVoiceChannelEnabled;
+    private bool _manualAlltalkOverrideEnabled;
     private bool _sharpMenuWarningLogged;
     private PluginConfig _pluginConfig = new();
     private string _pluginConfigPath = string.Empty;
@@ -168,6 +173,7 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
             }
         }
         _openSentinelMenus.Clear();
+        _states.Clear();
     }
 
     public override void OnAllPluginsLoaded(bool hotReload)
@@ -508,6 +514,24 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
 
     private HookResult OnPlayerDisconnect(EventPlayerDisconnect @event, GameEventInfo info)
     {
+        var player = @event.Userid;
+        if (IsRealPlayer(player))
+        {
+            var steamId = player!.SteamID;
+            _states.Remove(steamId);
+            if (_openSentinelMenus.Remove(steamId, out var menu))
+            {
+                try
+                {
+                    menu.Exit();
+                }
+                catch
+                {
+                    // Ignore menu cleanup failures on disconnect.
+                }
+            }
+        }
+
         // Delay by one frame so player list reflects the disconnect.
         Server.NextFrame(() => EvaluateAndApplyAlltalkPolicy(announceThresholdCrossing: true));
         return HookResult.Continue;
@@ -518,8 +542,6 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
         // Delay a bit so the round-start chat line is not lost.
         AddTimer(1.0f, () =>
         {
-            EvaluateAndApplyAlltalkPolicy(announceThresholdCrossing: false);
-
             if (GetAlltalkValueSafe())
             {
                 BroadcastLocalized("status.alltalk.round_reminder");
@@ -622,12 +644,6 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
             return;
         }
 
-        if (!HasAdminVoiceCommandAccess(player))
-        {
-            NoAccess(player, command);
-            return;
-        }
-
         var stateText = command.ArgByIndex(1)?.Trim();
         if (string.IsNullOrWhiteSpace(stateText) || !int.TryParse(stateText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var state))
         {
@@ -674,6 +690,7 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
             var canTalkToServer = HasTalkToServerAccess(player);
             var canAlltalk = HasAlltalkAccess(player);
             var canAdminVoice = HasAdminVoiceCommandAccess(player);
+            var state = GetState(player);
             var itemIndex = 0;
 
             LogDebug("Opening menu for {Player} ({SteamId}) with permissions: enemyMonitor={EnemyMonitor}, talkToServer={TalkToServer}, alltalk={Alltalk}, adminVoice={AdminVoice}.",
@@ -688,12 +705,12 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
             {
                 AddMenuItem(menu,
                     itemIndex++,
-                    BuildMenuToggleLine(player, "menu.sentinel.enemyvoice", GetState(player).EnemyVoiceEnabled),
+                    BuildMenuToggleLine(player, "menu.sentinel.enemyvoice", state.EnemyVoiceEnabled),
                     item => ExecuteMenuActionAndRefresh(item, ply => ToggleEnemyVoice(ply, null)));
 
                 AddMenuItem(menu,
                     itemIndex++,
-                    BuildMenuToggleLine(player, "menu.sentinel.enemychat", GetState(player).EnemyChatEnabled),
+                    BuildMenuToggleLine(player, "menu.sentinel.enemychat", state.EnemyChatEnabled),
                     item => ExecuteMenuActionAndRefresh(item, ply => ToggleEnemyChat(ply, null)));
             }
 
@@ -701,7 +718,7 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
             {
                 AddMenuItem(menu,
                     itemIndex++,
-                    BuildMenuToggleLine(player, "menu.sentinel.talktoserver", GetState(player).TalkToServerEnabled),
+                    BuildMenuToggleLine(player, "menu.sentinel.talktoserver", state.TalkToServerEnabled),
                     item => ExecuteMenuActionAndRefresh(item, ply => ToggleTalkToServer(ply, null)));
             }
 
@@ -960,6 +977,7 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
         SavePluginConfig();
         SetAlltalkValue(newValue);
         _lastAlltalkState = newValue;
+        _manualAlltalkOverrideEnabled = newValue;
 
         LogActionResult("alltalk", caller, command, newValue ? "enabled" : "disabled");
         ReplyToggleStatus(caller, command, "command.alltalk", newValue);
@@ -1071,7 +1089,6 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
     private void MirrorTeamChat(CCSPlayerController sender, string text)
     {
         var senderTeam = sender.TeamNum;
-        var deadPrefix = sender.PawnIsAlive ? string.Empty : "*DEAD* ";
 
         foreach (var target in Utilities.GetPlayers())
         {
@@ -1128,9 +1145,6 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
             return;
         }
 
-        var realPlayerCount = GetRealPlayerCount();
-        var configuredValue = GetConfiguredAlltalkValue(realPlayerCount);
-
         bool current;
         try
         {
@@ -1141,22 +1155,6 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
             return;
         }
 
-        if (current != configuredValue)
-        {
-            try
-            {
-                SetAlltalkValue(configuredValue);
-                current = GetAlltalkValue();
-                LogDebug("sv_full_alltalk deviated from config. Reapplied configured value: {ConfiguredValue}.", configuredValue);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogWarning(ex, "Failed to enforce configured sv_full_alltalk value.");
-            }
-        }
-
-        _lastRealPlayerCount = realPlayerCount;
-
         if (current == _lastAlltalkState)
         {
             return;
@@ -1166,6 +1164,7 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
 
         if (!current)
         {
+            _manualAlltalkOverrideEnabled = false;
             ReapplyEnemyVoiceAfterAlltalkOff();
         }
     }
@@ -1313,28 +1312,24 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
 
         try
         {
-            var ctorUlong = SteamIdRuntimeType.GetConstructor(new[] { typeof(ulong) });
-            if (ctorUlong != null)
+            if (SteamIdCtorUlong != null)
             {
-                return ctorUlong.Invoke(new object[] { steamId64 });
+                return SteamIdCtorUlong.Invoke(new object[] { steamId64 });
             }
 
-            var ctorLong = SteamIdRuntimeType.GetConstructor(new[] { typeof(long) });
-            if (ctorLong != null)
+            if (SteamIdCtorLong != null)
             {
-                return ctorLong.Invoke(new object[] { unchecked((long)steamId64) });
+                return SteamIdCtorLong.Invoke(new object[] { unchecked((long)steamId64) });
             }
 
-            var ctorString = SteamIdRuntimeType.GetConstructor(new[] { typeof(string) });
-            if (ctorString != null)
+            if (SteamIdCtorString != null)
             {
-                return ctorString.Invoke(new object[] { steamId64.ToString(CultureInfo.InvariantCulture) });
+                return SteamIdCtorString.Invoke(new object[] { steamId64.ToString(CultureInfo.InvariantCulture) });
             }
 
-            var parseMethod = SteamIdRuntimeType.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(string) }, null);
-            if (parseMethod != null)
+            if (SteamIdParseMethod != null)
             {
-                return parseMethod.Invoke(null, new object?[] { steamId64.ToString(CultureInfo.InvariantCulture) });
+                return SteamIdParseMethod.Invoke(null, new object?[] { steamId64.ToString(CultureInfo.InvariantCulture) });
             }
         }
         catch
@@ -1480,21 +1475,30 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
 
         var realPlayerCount = GetRealPlayerCount();
         var autoMaxPlayers = Math.Max(0, _pluginConfig.AutoAlltalkMaxPlayers);
-        var configuredValue = GetConfiguredAlltalkValue(realPlayerCount);
+        var crossedUp = autoMaxPlayers > 0 && _lastRealPlayerCount <= autoMaxPlayers && realPlayerCount > autoMaxPlayers;
+        var crossedDown = autoMaxPlayers > 0 && _lastRealPlayerCount > autoMaxPlayers && realPlayerCount <= autoMaxPlayers;
+        var shouldApplyPolicy = !_manualAlltalkOverrideEnabled && autoMaxPlayers > 0 && (crossedUp || crossedDown);
 
         try
         {
-            var currentValue = GetAlltalkValue();
-            if (currentValue != configuredValue)
+            if (shouldApplyPolicy)
             {
-                SetAlltalkValue(configuredValue);
-                _lastAlltalkState = GetAlltalkValueSafe();
+                var configuredValue = GetConfiguredAlltalkValue(realPlayerCount);
+                var currentValue = GetAlltalkValue();
+                if (currentValue != configuredValue)
+                {
+                    SetAlltalkValue(configuredValue);
+                    _lastAlltalkState = GetAlltalkValueSafe();
+
+                    if (!configuredValue)
+                    {
+                        ReapplyEnemyVoiceAfterAlltalkOff();
+                    }
+                }
             }
 
-            if (announceThresholdCrossing && autoMaxPlayers > 0)
+            if (announceThresholdCrossing && autoMaxPlayers > 0 && !_manualAlltalkOverrideEnabled)
             {
-                var crossedUp = _lastRealPlayerCount <= autoMaxPlayers && realPlayerCount > autoMaxPlayers;
-                var crossedDown = _lastRealPlayerCount > autoMaxPlayers && realPlayerCount <= autoMaxPlayers;
                 if (crossedUp)
                 {
                     BroadcastLocalized("status.alltalk.auto_disabled", realPlayerCount, autoMaxPlayers);

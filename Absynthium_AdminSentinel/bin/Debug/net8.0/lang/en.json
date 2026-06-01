@@ -3,7 +3,7 @@
   "common.executor.console": "Console",
   "error.no_access": "{darkred}You do not have access to this command.",
   "error.only_ingame": "{darkred}This command can only be used in-game.",
-  "error.alltalk_missing": "{white}Unable to find sv_alltalk.",
+  "error.alltalk_missing": "{white}Unable to find sv_full_alltalk.",
   "error.admin_voice_usage": "{white}Usage: admin_voice <0|1>",
   "error.menu_unavailable": "{darkred}Sentinel menu is unavailable (SharpModMenu/CSSUniversalMenuAPI driver missing).",
   "command.enemyvoice.enabled": "{purple}{0} {green}enabled {white}enemy voice monitoring.",
@@ -14,8 +14,6 @@
   "command.talktoserver.disabled": "{purple}{0} {darkred}disabled {white}Talk to Server.",
   "command.alltalk.enabled": "{purple}{0} {green}enabled {white}AllTalk.",
   "command.alltalk.disabled": "{purple}{0} {darkred}disabled {white}AllTalk.",
-  "command.commswar.enabled": "{purple}{0} {green}enabled {white}war comms mode.",
-  "command.commswar.disabled": "{purple}{0} {darkred}disabled {white}war comms mode.",
   "command.admin_voice.enabled": "{purple}{0} {green}enabled {white}admin voice channel.",
   "command.admin_voice.disabled": "{purple} {0} {darkred}disabled {white}admin voice channel.",
   "command.admin_voice.notice": "{red}Admin Channel: {green}{0}",
@@ -26,7 +24,6 @@
   "menu.sentinel.enemychat": "Enemy chat monitor",
   "menu.sentinel.talktoserver": "Talk to Server",
   "menu.sentinel.alltalk": "AllTalk",
-  "menu.sentinel.commswar": "War comms mode",
   "menu.sentinel.adminvoice": "Admin voice channel",
   "menu.sentinel.adminvoice.enable": "Admin channel: enable (1)",
   "menu.sentinel.adminvoice.disable": "Admin channel: disable (0)",
@@ -35,8 +32,9 @@
   "status.enemychat.enabled_startup": "{white}Enemy chat monitoring enabled at startup.",
   "status.alltalk.on": "All Talk {green}On",
   "status.alltalk.off": "All Talk {darkred}Off",
-  "status.enemyvoice.reenabled": "{white}Enemy voice monitoring re-enabled.",
-  "status.warmode.on.enemyvoice.enabled": "{white}War Mode ON: enemy voice monitoring enabled.",
-  "status.warmode.on.enemyvoice.disabled": "{white}War Mode ON: enemy voice monitoring disabled.",
-  "status.warmode.off.enemyvoice.enabled": "{white}War Mode OFF: enemy voice monitoring enabled."
+  "status.alltalk.round_reminder": "{red}AllTalk{white} is enabled for this round.",
+  "status.alltalk.auto_disabled": "{red}AllTalk {green}auto-disabled {white}({0}/{1} players).",
+  "status.alltalk.auto_enabled": "{red}AllTalk {darkred}auto-enabled {white}({0}/{1} players).",
+  "status.enemyvoice.reenabled": "{white}Enemy voice monitoring {green}re-enabled."
 }
+

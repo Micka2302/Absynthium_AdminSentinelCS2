@@ -41,6 +41,7 @@ $projectDir = Split-Path -Parent $project
 $buildOutput = Join-Path $projectDir "bin/Release/$targetFramework"
 $compiledRoot = Join-Path $root 'compiled'
 $counterStrikeSharpRoot = Join-Path $compiledRoot 'counterstrikesharp'
+$zipPath = Join-Path $compiledRoot "$assemblyName.zip"
 $pluginTarget = Join-Path $compiledRoot "counterstrikesharp/plugins/$assemblyName"
 $adminSentinelConfigTarget = Join-Path $compiledRoot 'counterstrikesharp/configs/plugins/Absynthium_AdminSentinel'
 $adminSentinelConfigFileName = 'admin_sentinel_config.json'
@@ -54,7 +55,13 @@ $sharpModMenuSharedTarget = Join-Path $compiledRoot 'counterstrikesharp/shared/S
 $sharpModMenuPluginTarget = Join-Path $compiledRoot 'counterstrikesharp/plugins/SharpModMenu'
 $sharpModMenuConfigTarget = Join-Path $compiledRoot 'counterstrikesharp/configs/plugins/SharpModMenu'
 $cssUniversalSharedTarget = Join-Path $compiledRoot 'counterstrikesharp/shared/CSSUniversalMenuAPI'
-$cssUniversalNugetDll = Join-Path $env:USERPROFILE '.nuget/packages/cssuniversalmenuapi/0.4.0/lib/net8.0/CSSUniversalMenuAPI.dll'
+$cssUniversalNugetLibRoot = Join-Path $env:USERPROFILE '.nuget/packages/cssuniversalmenuapi/0.4.0/lib'
+$cssUniversalNugetDll = $null
+if (Test-Path $cssUniversalNugetLibRoot) {
+    $cssUniversalNugetDll = Get-ChildItem -Path $cssUniversalNugetLibRoot -Filter 'CSSUniversalMenuAPI.dll' -Recurse -File |
+        Sort-Object @{ Expression = { if ($_.FullName -like "*\$targetFramework\*") { 0 } else { 1 } } }, FullName |
+        Select-Object -First 1 -ExpandProperty FullName
+}
 $sharpModMenuDataFiles = @('sharpmodmenu_config.jsonc', 'menu_config.jsonc', 'sharpmodmenu_translations.jsonc', 'menu_translations.jsonc')
 $adminSentinelConfigFiles = @($adminSentinelConfigFileName, $adminSentinelLegacyConfigFileName)
 $existingAdminSentinelConfigDir = Join-Path $compiledRoot 'counterstrikesharp/configs/plugins/Absynthium_AdminSentinel'
@@ -130,8 +137,9 @@ if ($adminSentinelPreservedDataFiles.Count -gt 0) {
     Write-Host "[INFO] Preserving existing AdminSentinel config files: $($adminSentinelPreservedDataFiles.Keys -join ', ')"
 }
 
-# Clean staging directory
-Remove-Item -Recurse -Force $compiledRoot -ErrorAction SilentlyContinue
+# Clean staged CounterStrikeSharp output while preserving unrelated compiled data.
+Remove-Item -Recurse -Force $counterStrikeSharpRoot -ErrorAction SilentlyContinue
+Remove-Item -Force $zipPath -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path $pluginTarget -Force | Out-Null
 
 if (Test-Path $solution) {
@@ -218,9 +226,11 @@ if (Test-Path $sentinelCssUniversal) {
 }
 
 $cssUniversalSource = @(
-    (Join-Path $buildOutput 'CSSUniversalMenuAPI.dll'),
-    $cssUniversalNugetDll
+    (Join-Path $buildOutput 'CSSUniversalMenuAPI.dll')
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $cssUniversalSource -and $cssUniversalNugetDll -and (Test-Path $cssUniversalNugetDll)) {
+    $cssUniversalSource = $cssUniversalNugetDll
+}
 
 if ($cssUniversalSource) {
     New-Item -ItemType Directory -Path $cssUniversalSharedTarget -Force | Out-Null
@@ -286,7 +296,7 @@ if (-not $sharpModMenuStaged -and (Test-Path $sharpModMenuProject)) {
 
     $sharpModMenuTargetFramework = Get-ProjectPropertyValue -ProjectXml $sharpModMenuProjectXml -PropertyName 'TargetFramework'
     if ([string]::IsNullOrWhiteSpace($sharpModMenuTargetFramework)) {
-        $sharpModMenuTargetFramework = 'net8.0'
+        $sharpModMenuTargetFramework = 'net10.0'
     }
 
     $sharpModMenuProjectDir = Split-Path -Parent $sharpModMenuProject
@@ -360,7 +370,6 @@ if (-not $sharpModMenuStaged) {
 }
 
 # Zip the staged plugin for convenience
-$zipPath = Join-Path $compiledRoot "$assemblyName.zip"
 if (Test-Path $zipPath) {
     Remove-Item $zipPath -Force
 }

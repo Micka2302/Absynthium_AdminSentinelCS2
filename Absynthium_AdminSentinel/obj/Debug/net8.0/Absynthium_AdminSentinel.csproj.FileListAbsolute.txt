@@ -1,0 +1,14 @@
+C:\Users\micka\Documents\GitHub\Absynthium_AdminSentinelCS2\Absynthium_AdminSentinel\bin\Debug\net8.0\lang\en.json
+C:\Users\micka\Documents\GitHub\Absynthium_AdminSentinelCS2\Absynthium_AdminSentinel\bin\Debug\net8.0\Absynthium_AdminSentinel.deps.json
+C:\Users\micka\Documents\GitHub\Absynthium_AdminSentinelCS2\Absynthium_AdminSentinel\bin\Debug\net8.0\Absynthium_AdminSentinel.dll
+C:\Users\micka\Documents\GitHub\Absynthium_AdminSentinelCS2\Absynthium_AdminSentinel\bin\Debug\net8.0\Absynthium_AdminSentinel.pdb
+C:\Users\micka\Documents\GitHub\Absynthium_AdminSentinelCS2\Absynthium_AdminSentinel\obj\Debug\net8.0\Absynthium_AdminSentinel.csproj.AssemblyReference.cache
+C:\Users\micka\Documents\GitHub\Absynthium_AdminSentinelCS2\Absynthium_AdminSentinel\obj\Debug\net8.0\Absynthium_AdminSentinel.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\micka\Documents\GitHub\Absynthium_AdminSentinelCS2\Absynthium_AdminSentinel\obj\Debug\net8.0\Absynthium_AdminSentinel.AssemblyInfoInputs.cache
+C:\Users\micka\Documents\GitHub\Absynthium_AdminSentinelCS2\Absynthium_AdminSentinel\obj\Debug\net8.0\Absynthium_AdminSentinel.AssemblyInfo.cs
+C:\Users\micka\Documents\GitHub\Absynthium_AdminSentinelCS2\Absynthium_AdminSentinel\obj\Debug\net8.0\Absynthium_AdminSentinel.csproj.CoreCompileInputs.cache
+C:\Users\micka\Documents\GitHub\Absynthium_AdminSentinelCS2\Absynthium_AdminSentinel\obj\Debug\net8.0\Absynthium_AdminSentinel.sourcelink.json
+C:\Users\micka\Documents\GitHub\Absynthium_AdminSentinelCS2\Absynthium_AdminSentinel\obj\Debug\net8.0\Absynthium_AdminSentinel.dll
+C:\Users\micka\Documents\GitHub\Absynthium_AdminSentinelCS2\Absynthium_AdminSentinel\obj\Debug\net8.0\refint\Absynthium_AdminSentinel.dll
+C:\Users\micka\Documents\GitHub\Absynthium_AdminSentinelCS2\Absynthium_AdminSentinel\obj\Debug\net8.0\Absynthium_AdminSentinel.pdb
+C:\Users\micka\Documents\GitHub\Absynthium_AdminSentinelCS2\Absynthium_AdminSentinel\obj\Debug\net8.0\ref\Absynthium_AdminSentinel.dll

@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Absynthium_AdminSentinel")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+250011d6bc36487859d7536f9773b95c8b28542f")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e1d544f9db89078f5aa5428418ad10edda14a100")]
 [assembly: System.Reflection.AssemblyProductAttribute("Absynthium_AdminSentinel")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Absynthium_AdminSentinel")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
