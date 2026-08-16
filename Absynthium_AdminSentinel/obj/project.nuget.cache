@@ -1,11 +1,10 @@
 {
   "version": 2,
-  "dgSpecHash": "7OneMHLuvVg=",
+  "dgSpecHash": "NxBPQhEqHkg=",
   "success": true,
   "projectFilePath": "C:\\Users\\micka\\Documents\\GitHub\\Absynthium_AdminSentinelCS2\\Absynthium_AdminSentinel\\Absynthium_AdminSentinel.csproj",
   "expectedPackageFiles": [
-    "C:\\Users\\micka\\.nuget\\packages\\counterstrikesharp.api\\1.0.369\\counterstrikesharp.api.1.0.369.nupkg.sha512",
-    "C:\\Users\\micka\\.nuget\\packages\\cssuniversalmenuapi\\0.4.0\\cssuniversalmenuapi.0.4.0.nupkg.sha512",
+    "C:\\Users\\micka\\.nuget\\packages\\counterstrikesharp.api\\1.0.371\\counterstrikesharp.api.1.0.371.nupkg.sha512",
     "C:\\Users\\micka\\.nuget\\packages\\fastgenericnew\\3.3.1\\fastgenericnew.3.3.1.nupkg.sha512",
     "C:\\Users\\micka\\.nuget\\packages\\mcmaster.netcore.plugins\\1.4.0\\mcmaster.netcore.plugins.1.4.0.nupkg.sha512",
     "C:\\Users\\micka\\.nuget\\packages\\microsoft.dotnet.apicompat.task\\10.0.103\\microsoft.dotnet.apicompat.task.10.0.103.nupkg.sha512",

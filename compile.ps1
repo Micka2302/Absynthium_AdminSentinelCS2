@@ -2,171 +2,114 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$root = (Resolve-Path $PSScriptRoot).Path
 Set-Location $root
 
 $solution = Join-Path $root 'Absynthium_AdminSentinel.sln'
-$project = Join-Path $root 'Absynthium_AdminSentinel/Absynthium_AdminSentinel.csproj'
-
-if (-not (Test-Path $project)) {
-    throw "Project file not found at $project"
-}
-
-[xml]$projectXml = Get-Content -Raw $project
-function Get-ProjectPropertyValue {
-    param (
-        [Parameter(Mandatory = $true)][xml]$ProjectXml,
-        [Parameter(Mandatory = $true)][string]$PropertyName
-    )
-
-    $node = $ProjectXml.SelectSingleNode("//Project/PropertyGroup/$PropertyName")
-    if ($node -and $node.InnerText) {
-        return [string]$node.InnerText
-    }
-
-    return ''
-}
-
-$assemblyName = Get-ProjectPropertyValue -ProjectXml $projectXml -PropertyName 'AssemblyName'
-if ([string]::IsNullOrWhiteSpace($assemblyName)) {
-    $assemblyName = [System.IO.Path]::GetFileNameWithoutExtension($project)
-}
-
-$targetFramework = Get-ProjectPropertyValue -ProjectXml $projectXml -PropertyName 'TargetFramework'
-if ([string]::IsNullOrWhiteSpace($targetFramework)) {
-    throw "TargetFramework not found in $project"
-}
-
+$project = Join-Path $root 'Absynthium_AdminSentinel\Absynthium_AdminSentinel.csproj'
 $projectDir = Split-Path -Parent $project
-$buildOutput = Join-Path $projectDir "bin/Release/$targetFramework"
+$targetFramework = 'net10.0'
+$buildOutput = Join-Path $projectDir "bin\Release\$targetFramework"
+
 $compiledRoot = Join-Path $root 'compiled'
 $counterStrikeSharpRoot = Join-Path $compiledRoot 'counterstrikesharp'
-$zipPath = Join-Path $compiledRoot "$assemblyName.zip"
-$pluginTarget = Join-Path $compiledRoot "counterstrikesharp/plugins/$assemblyName"
-$adminSentinelConfigTarget = Join-Path $compiledRoot 'counterstrikesharp/configs/plugins/Absynthium_AdminSentinel'
-$adminSentinelConfigFileName = 'admin_sentinel_config.json'
-$adminSentinelLegacyConfigFileName = 'admin_sentinel_config.jsonc'
+$pluginTarget = Join-Path $counterStrikeSharpRoot 'plugins\Absynthium_AdminSentinel'
+$configTarget = Join-Path $counterStrikeSharpRoot 'configs\plugins\Absynthium_AdminSentinel'
+$zipPath = Join-Path $compiledRoot 'Absynthium_AdminSentinel.zip'
+
 $parentRoot = Split-Path -Parent $root
-$sharpModMenuRoot = Join-Path $parentRoot 'SharpModMenu'
-$sharpModMenuCompileScript = Join-Path $sharpModMenuRoot 'compile.ps1'
-$sharpModMenuCompiledRoot = Join-Path $sharpModMenuRoot 'compiled/counterstrikesharp'
-$sharpModMenuProject = Join-Path $sharpModMenuRoot 'src/SharpModMenu/SharpModMenu.csproj'
-$sharpModMenuSharedTarget = Join-Path $compiledRoot 'counterstrikesharp/shared/SharpModMenu'
-$sharpModMenuPluginTarget = Join-Path $compiledRoot 'counterstrikesharp/plugins/SharpModMenu'
-$sharpModMenuConfigTarget = Join-Path $compiledRoot 'counterstrikesharp/configs/plugins/SharpModMenu'
-$cssUniversalSharedTarget = Join-Path $compiledRoot 'counterstrikesharp/shared/CSSUniversalMenuAPI'
-$cssUniversalNugetLibRoot = Join-Path $env:USERPROFILE '.nuget/packages/cssuniversalmenuapi/0.4.0/lib'
-$cssUniversalNugetDll = $null
-if (Test-Path $cssUniversalNugetLibRoot) {
-    $cssUniversalNugetDll = Get-ChildItem -Path $cssUniversalNugetLibRoot -Filter 'CSSUniversalMenuAPI.dll' -Recurse -File |
-        Sort-Object @{ Expression = { if ($_.FullName -like "*\$targetFramework\*") { 0 } else { 1 } } }, FullName |
-        Select-Object -First 1 -ExpandProperty FullName
-}
-$sharpModMenuDataFiles = @('sharpmodmenu_config.jsonc', 'menu_config.jsonc', 'sharpmodmenu_translations.jsonc', 'menu_translations.jsonc')
-$adminSentinelConfigFiles = @($adminSentinelConfigFileName, $adminSentinelLegacyConfigFileName)
-$existingAdminSentinelConfigDir = Join-Path $compiledRoot 'counterstrikesharp/configs/plugins/Absynthium_AdminSentinel'
-$existingAdminSentinelPluginDir = Join-Path $compiledRoot "counterstrikesharp/plugins/$assemblyName"
-$existingSharpModMenuConfigDir = Join-Path $compiledRoot 'counterstrikesharp/configs/plugins/SharpModMenu'
-$existingSharpModMenuSharedDir = Join-Path $compiledRoot 'counterstrikesharp/shared/SharpModMenu'
-$existingSharpModMenuPluginDir = Join-Path $compiledRoot 'counterstrikesharp/plugins/SharpModMenu'
-$adminSentinelPreservedDataRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("adminsentinel-config-backup-" + [Guid]::NewGuid().ToString("N"))
-$adminSentinelPreservedDataFiles = @{}
-$sharpModMenuPreservedDataRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("adminsentinel-sharpmodmenu-config-backup-" + [Guid]::NewGuid().ToString("N"))
-$sharpModMenuPreservedDataFiles = @{}
+$menuRoot = Join-Path $parentRoot 'Absynthium_Menu'
+$menuCompileScript = Join-Path $menuRoot 'compile.ps1'
+$menuCompiledRoot = Join-Path $menuRoot 'compiled\counterstrikesharp'
+$menuPluginSource = Join-Path $menuCompiledRoot 'plugins\Absynthium_MenuCore'
+$menuApiSource = Join-Path $menuCompiledRoot 'shared\Absynthium_MenuApi'
+$menuPluginTarget = Join-Path $counterStrikeSharpRoot 'plugins\Absynthium_MenuCore'
+$menuApiTarget = Join-Path $counterStrikeSharpRoot 'shared\Absynthium_MenuApi'
 
-function Backup-DataFiles {
-    param (
-        [Parameter(Mandatory = $true)][string[]]$FileNames,
-        [Parameter(Mandatory = $true)][string[]]$SourceDirectories,
-        [Parameter(Mandatory = $true)][string]$BackupRoot,
-        [Parameter(Mandatory = $true)][hashtable]$BackupMap
-    )
+$configFileName = 'admin_sentinel_config.json'
+$legacyConfigFileName = 'admin_sentinel_config.jsonc'
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
-    foreach ($fileName in $FileNames) {
-        $bestCandidatePath = $null
-        $bestCandidateWriteTime = [DateTime]::MinValue
+function Invoke-Dotnet {
+    param([Parameter(Mandatory = $true)][string[]]$Arguments)
 
-        foreach ($sourceDir in $SourceDirectories) {
-            $candidate = Join-Path $sourceDir $fileName
-            if (-not (Test-Path $candidate)) {
-                continue
-            }
-
-            try {
-                $candidateWriteTime = (Get-Item $candidate).LastWriteTimeUtc
-            } catch {
-                $candidateWriteTime = [DateTime]::MinValue
-            }
-
-            if (-not $bestCandidatePath -or $candidateWriteTime -gt $bestCandidateWriteTime) {
-                $bestCandidatePath = $candidate
-                $bestCandidateWriteTime = $candidateWriteTime
-            }
-        }
-
-        if ($bestCandidatePath) {
-            New-Item -ItemType Directory -Path $BackupRoot -Force | Out-Null
-            $backupPath = Join-Path $BackupRoot $fileName
-            Copy-Item -Path $bestCandidatePath -Destination $backupPath -Force
-            $BackupMap[$fileName] = $backupPath
-        }
+    & dotnet @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet failed with exit code $LASTEXITCODE."
     }
 }
 
-function Restore-DataFiles {
-    param (
-        [Parameter(Mandatory = $true)][hashtable]$BackupMap,
-        [Parameter(Mandatory = $true)][string[]]$TargetDirectories
+function Copy-DirectoryContents {
+    param(
+        [Parameter(Mandatory = $true)][string]$Source,
+        [Parameter(Mandatory = $true)][string]$Destination
     )
 
-    foreach ($entry in $BackupMap.GetEnumerator()) {
-        foreach ($targetDir in $TargetDirectories) {
-            New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
-            Copy-Item -Path $entry.Value -Destination (Join-Path $targetDir $entry.Key) -Force
-        }
+    if (-not (Test-Path -LiteralPath $Source -PathType Container)) {
+        throw "Required directory not found: $Source"
     }
+
+    New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+    Copy-Item -Path (Join-Path $Source '*') -Destination $Destination -Recurse -Force
 }
 
-Backup-DataFiles -FileNames $sharpModMenuDataFiles -SourceDirectories @($existingSharpModMenuConfigDir, $existingSharpModMenuSharedDir, $existingSharpModMenuPluginDir) -BackupRoot $sharpModMenuPreservedDataRoot -BackupMap $sharpModMenuPreservedDataFiles
-if ($sharpModMenuPreservedDataFiles.Count -gt 0) {
-    Write-Host "[INFO] Preserving existing SharpModMenu config files: $($sharpModMenuPreservedDataFiles.Keys -join ', ')"
+if (-not (Test-Path -LiteralPath $project -PathType Leaf)) {
+    throw "Project file not found: $project"
 }
 
-Backup-DataFiles -FileNames $adminSentinelConfigFiles -SourceDirectories @($existingAdminSentinelConfigDir, $existingAdminSentinelPluginDir) -BackupRoot $adminSentinelPreservedDataRoot -BackupMap $adminSentinelPreservedDataFiles
-if ($adminSentinelPreservedDataFiles.Count -gt 0) {
-    Write-Host "[INFO] Preserving existing AdminSentinel config files: $($adminSentinelPreservedDataFiles.Keys -join ', ')"
+if (-not (Test-Path -LiteralPath $menuCompileScript -PathType Leaf)) {
+    throw "Absynthium_Menu is required next to this repository: $menuCompileScript"
 }
 
-# Clean staged CounterStrikeSharp output while preserving unrelated compiled data.
-Remove-Item -Recurse -Force $counterStrikeSharpRoot -ErrorAction SilentlyContinue
-Remove-Item -Force $zipPath -ErrorAction SilentlyContinue
+# Preserve the newest staged AdminSentinel configuration across packaging runs.
+$preservedConfig = $null
+$configCandidates = @(
+    @(
+        Join-Path $configTarget $configFileName
+        Join-Path $configTarget $legacyConfigFileName
+        Join-Path $pluginTarget $configFileName
+        Join-Path $pluginTarget $legacyConfigFileName
+    ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+        ForEach-Object { Get-Item -LiteralPath $_ } |
+        Sort-Object LastWriteTimeUtc -Descending
+)
+
+if ($configCandidates.Count -gt 0) {
+    $preservedConfig = [IO.File]::ReadAllText($configCandidates[0].FullName)
+    Write-Host "[INFO] Preserving AdminSentinel config from $($configCandidates[0].FullName)"
+}
+
+if (Test-Path -LiteralPath $compiledRoot) {
+    $resolvedCompiledRoot = (Resolve-Path -LiteralPath $compiledRoot).Path
+    if (-not $resolvedCompiledRoot.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Refusing to clean outside the repository: $resolvedCompiledRoot"
+    }
+
+    Remove-Item -LiteralPath $resolvedCompiledRoot -Recurse -Force
+}
+
 New-Item -ItemType Directory -Path $pluginTarget -Force | Out-Null
+New-Item -ItemType Directory -Path $configTarget -Force | Out-Null
 
-if (Test-Path $solution) {
-    Remove-Item -Recurse -Force $buildOutput -ErrorAction SilentlyContinue
-    dotnet restore $solution
-    dotnet build $project -c Release --no-restore --nologo
-} else {
-    Write-Host "[WARN] Solution not found at $solution. Building project directly."
-    Remove-Item -Recurse -Force $buildOutput -ErrorAction SilentlyContinue
-    dotnet restore $project
-    dotnet build $project -c Release --no-restore --nologo
+Invoke-Dotnet -Arguments @('restore', $solution, '--nologo')
+Invoke-Dotnet -Arguments @('build', $project, '-c', 'Release', '--no-restore', '--nologo')
+
+if (-not (Test-Path -LiteralPath $buildOutput -PathType Container)) {
+    throw "Build output not found: $buildOutput"
 }
 
-if (-not (Test-Path $buildOutput)) {
-    throw "Build output not found at $buildOutput"
-}
-
-# Stage plugin files
 Copy-Item -Path (Join-Path $buildOutput '*') -Destination $pluginTarget -Recurse -Force
 
-# Stage AdminSentinel JSON config in configs/plugins/Absynthium_AdminSentinel.
-New-Item -ItemType Directory -Path $adminSentinelConfigTarget -Force | Out-Null
-if ($adminSentinelPreservedDataFiles.Count -gt 0) {
-    Restore-DataFiles -BackupMap $adminSentinelPreservedDataFiles -TargetDirectories @($adminSentinelConfigTarget)
-    Write-Host "[OK] Restored preserved AdminSentinel config files."
-} else {
-    $defaultAdminSentinelConfig = @"
+# CounterStrikeSharp and the menu contract are supplied by the server/shared folders.
+foreach ($dependencyName in @('CounterStrikeSharp.API.dll', 'Absynthium_MenuApi.dll')) {
+    $dependencyPath = Join-Path $pluginTarget $dependencyName
+    if (Test-Path -LiteralPath $dependencyPath -PathType Leaf) {
+        Remove-Item -LiteralPath $dependencyPath -Force
+    }
+}
+
+if ($null -eq $preservedConfig) {
+    $preservedConfig = @'
 {
   "Debug": false,
   "FullAlltalkEnabled": false,
@@ -190,200 +133,25 @@ if ($adminSentinelPreservedDataFiles.Count -gt 0) {
     "OpenMenu": "css_sentinel"
   }
 }
-"@
-    Set-Content -Path (Join-Path $adminSentinelConfigTarget $adminSentinelConfigFileName) -Value $defaultAdminSentinelConfig
-    Write-Host "[OK] AdminSentinel default config staged in configs/plugins/Absynthium_AdminSentinel."
+'@
 }
 
-$adminSentinelConfigPath = Join-Path $adminSentinelConfigTarget $adminSentinelConfigFileName
-$adminSentinelLegacyConfigPath = Join-Path $adminSentinelConfigTarget $adminSentinelLegacyConfigFileName
-if ((-not (Test-Path $adminSentinelConfigPath)) -and (Test-Path $adminSentinelLegacyConfigPath)) {
-    Copy-Item -Path $adminSentinelLegacyConfigPath -Destination $adminSentinelConfigPath -Force
-}
-if (Test-Path $adminSentinelLegacyConfigPath) {
-    Remove-Item -Path $adminSentinelLegacyConfigPath -Force
-}
+[IO.File]::WriteAllText((Join-Path $configTarget $configFileName), $preservedConfig, $utf8NoBom)
 
-# Keep only linux and Windows runtimes to mirror release packaging
-$runtimeDir = Join-Path $pluginTarget 'runtimes'
-if (Test-Path $runtimeDir) {
-    $keep = @('linux-x64', 'win-x64')
-    Get-ChildItem $runtimeDir -Directory | Where-Object { $keep -notcontains $_.Name } | Remove-Item -Recurse -Force
-} else {
-    Write-Host '[WARN] No runtimes directory found in build output.'
+Write-Host '[INFO] Building Absynthium_Menu companion plugin...'
+& powershell -NoProfile -ExecutionPolicy Bypass -File $menuCompileScript -Configuration Release
+if ($LASTEXITCODE -ne 0) {
+    throw "Absynthium_Menu compile script exited with code $LASTEXITCODE."
 }
 
-# Strip CSS API (already provided by server)
-$cssApi = Join-Path $pluginTarget 'CounterStrikeSharp.API.dll'
-if (Test-Path $cssApi) {
-    Remove-Item $cssApi -Force
-}
+Copy-DirectoryContents -Source $menuPluginSource -Destination $menuPluginTarget
+Copy-DirectoryContents -Source $menuApiSource -Destination $menuApiTarget
 
-# Keep CSSUniversalMenuAPI in shared only.
-$sentinelCssUniversal = Join-Path $pluginTarget 'CSSUniversalMenuAPI.dll'
-if (Test-Path $sentinelCssUniversal) {
-    Remove-Item $sentinelCssUniversal -Force
-}
+Compress-Archive -Path (Join-Path $counterStrikeSharpRoot '*') -DestinationPath $zipPath -Force
 
-$cssUniversalSource = @(
-    (Join-Path $buildOutput 'CSSUniversalMenuAPI.dll')
-) | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $cssUniversalSource -and $cssUniversalNugetDll -and (Test-Path $cssUniversalNugetDll)) {
-    $cssUniversalSource = $cssUniversalNugetDll
-}
-
-if ($cssUniversalSource) {
-    New-Item -ItemType Directory -Path $cssUniversalSharedTarget -Force | Out-Null
-    Copy-Item -Path $cssUniversalSource -Destination (Join-Path $cssUniversalSharedTarget 'CSSUniversalMenuAPI.dll') -Force
-    Write-Host "[OK] CSSUniversalMenuAPI staged in shared/CSSUniversalMenuAPI."
-} else {
-    Write-Host "[WARN] CSSUniversalMenuAPI.dll source not found; shared/CSSUniversalMenuAPI will be missing."
-}
-
-# Optional companion packaging: if SharpModMenu source repo exists next to this repo,
-# prefer its own compile.ps1, then fall back to direct project publish.
-$sharpModMenuStaged = $false
-
-if (Test-Path $sharpModMenuCompileScript) {
-    Write-Host "[INFO] SharpModMenu compile script detected, building companion menu driver..."
-    try {
-        powershell -ExecutionPolicy Bypass -File $sharpModMenuCompileScript
-        if ($LASTEXITCODE -ne 0) {
-            throw "SharpModMenu compile script exited with code $LASTEXITCODE"
-        }
-
-        $externalSharpModMenuPlugin = Join-Path $sharpModMenuCompiledRoot 'plugins/SharpModMenu'
-        $externalSharpModMenuShared = Join-Path $sharpModMenuCompiledRoot 'shared/SharpModMenu'
-        $externalSharpModMenuConfig = Join-Path $sharpModMenuCompiledRoot 'configs/plugins/SharpModMenu'
-        $externalCssUniversalShared = Join-Path $sharpModMenuCompiledRoot 'shared/CSSUniversalMenuAPI'
-
-        if (Test-Path $externalSharpModMenuPlugin) {
-            New-Item -ItemType Directory -Path $sharpModMenuPluginTarget -Force | Out-Null
-            Copy-Item -Path (Join-Path $externalSharpModMenuPlugin '*') -Destination $sharpModMenuPluginTarget -Recurse -Force
-            $sharpModMenuStaged = $true
-        } else {
-            Write-Host "[WARN] SharpModMenu external compile did not produce $externalSharpModMenuPlugin"
-        }
-
-        if (Test-Path $externalSharpModMenuShared) {
-            New-Item -ItemType Directory -Path $sharpModMenuSharedTarget -Force | Out-Null
-            Copy-Item -Path (Join-Path $externalSharpModMenuShared '*') -Destination $sharpModMenuSharedTarget -Recurse -Force
-        }
-
-        if (Test-Path $externalSharpModMenuConfig) {
-            New-Item -ItemType Directory -Path $sharpModMenuConfigTarget -Force | Out-Null
-            Copy-Item -Path (Join-Path $externalSharpModMenuConfig '*') -Destination $sharpModMenuConfigTarget -Recurse -Force
-        }
-
-        if (Test-Path $externalCssUniversalShared) {
-            New-Item -ItemType Directory -Path $cssUniversalSharedTarget -Force | Out-Null
-            Copy-Item -Path (Join-Path $externalCssUniversalShared '*') -Destination $cssUniversalSharedTarget -Recurse -Force
-            Write-Host "[OK] CSSUniversalMenuAPI synchronized from SharpModMenu compile output."
-        }
-    } catch {
-        Write-Host "[WARN] SharpModMenu compile script failed: $($_.Exception.Message)"
-    }
-}
-
-if (-not $sharpModMenuStaged -and (Test-Path $sharpModMenuProject)) {
-    Write-Host "[INFO] SharpModMenu source detected, using fallback direct publish..."
-
-    [xml]$sharpModMenuProjectXml = Get-Content -Raw $sharpModMenuProject
-    $sharpModMenuAssemblyName = Get-ProjectPropertyValue -ProjectXml $sharpModMenuProjectXml -PropertyName 'AssemblyName'
-    if ([string]::IsNullOrWhiteSpace($sharpModMenuAssemblyName)) {
-        $sharpModMenuAssemblyName = [System.IO.Path]::GetFileNameWithoutExtension($sharpModMenuProject)
-    }
-
-    $sharpModMenuTargetFramework = Get-ProjectPropertyValue -ProjectXml $sharpModMenuProjectXml -PropertyName 'TargetFramework'
-    if ([string]::IsNullOrWhiteSpace($sharpModMenuTargetFramework)) {
-        $sharpModMenuTargetFramework = 'net10.0'
-    }
-
-    $sharpModMenuProjectDir = Split-Path -Parent $sharpModMenuProject
-    $sharpModMenuPublishOutput = Join-Path $sharpModMenuProjectDir "bin/Release/$sharpModMenuTargetFramework/publish"
-    $sharpModMenuDll = Join-Path $sharpModMenuPublishOutput "$sharpModMenuAssemblyName.dll"
-
-    dotnet restore $sharpModMenuProject
-    dotnet publish $sharpModMenuProject -c Release --no-restore --nologo
-
-    if (-not (Test-Path $sharpModMenuPublishOutput)) {
-        Write-Host "[WARN] SharpModMenu publish output not found at $sharpModMenuPublishOutput"
-    } else {
-        New-Item -ItemType Directory -Path $sharpModMenuPluginTarget -Force | Out-Null
-        Copy-Item -Path (Join-Path $sharpModMenuPublishOutput '*') -Destination $sharpModMenuPluginTarget -Recurse -Force
-
-        if (Test-Path $sharpModMenuDll) {
-            New-Item -ItemType Directory -Path $sharpModMenuSharedTarget -Force | Out-Null
-            Copy-Item -Path $sharpModMenuDll -Destination (Join-Path $sharpModMenuSharedTarget "$sharpModMenuAssemblyName.dll") -Force
-
-            foreach ($dataFileName in @('sharpmodmenu_config.jsonc', 'menu_config.jsonc', 'sharpmodmenu_translations.jsonc', 'menu_translations.jsonc')) {
-                $sourceDataFile = Join-Path $sharpModMenuPublishOutput $dataFileName
-                if (Test-Path $sourceDataFile) {
-                    New-Item -ItemType Directory -Path $sharpModMenuConfigTarget -Force | Out-Null
-                    Copy-Item -Path $sourceDataFile -Destination (Join-Path $sharpModMenuConfigTarget $dataFileName) -Force
-                }
-            }
-
-            $sharpModMenuStaged = $true
-            Write-Host "[OK] SharpModMenu staged in shared and plugins folders."
-        } else {
-            Write-Host "[WARN] SharpModMenu DLL missing at $sharpModMenuDll"
-        }
-    }
-}
-
-if (-not $sharpModMenuStaged) {
-    Write-Host "[WARN] SharpModMenu source/compile not available; companion menu driver was not staged."
-} else {
-    $sharpModCssApi = Join-Path $sharpModMenuPluginTarget 'CounterStrikeSharp.API.dll'
-    if (Test-Path $sharpModCssApi) {
-        Remove-Item $sharpModCssApi -Force
-    }
-
-    $sharpModCssUniversal = Join-Path $sharpModMenuPluginTarget 'CSSUniversalMenuAPI.dll'
-    if (Test-Path $sharpModCssUniversal) {
-        Remove-Item $sharpModCssUniversal -Force
-    }
-
-    foreach ($dataFileName in $sharpModMenuDataFiles) {
-        $pluginDataFile = Join-Path $sharpModMenuPluginTarget $dataFileName
-        if (Test-Path $pluginDataFile) {
-            New-Item -ItemType Directory -Path $sharpModMenuConfigTarget -Force | Out-Null
-            Copy-Item -Path $pluginDataFile -Destination (Join-Path $sharpModMenuConfigTarget $dataFileName) -Force
-            Remove-Item -Path $pluginDataFile -Force
-        }
-    }
-
-    foreach ($dataFileName in $sharpModMenuDataFiles) {
-        $sharedDataFile = Join-Path $sharpModMenuSharedTarget $dataFileName
-        if (Test-Path $sharedDataFile) {
-            New-Item -ItemType Directory -Path $sharpModMenuConfigTarget -Force | Out-Null
-            Copy-Item -Path $sharedDataFile -Destination (Join-Path $sharpModMenuConfigTarget $dataFileName) -Force
-            Remove-Item -Path $sharedDataFile -Force
-        }
-    }
-
-    if ($sharpModMenuPreservedDataFiles.Count -gt 0) {
-        Restore-DataFiles -BackupMap $sharpModMenuPreservedDataFiles -TargetDirectories @($sharpModMenuConfigTarget)
-        Write-Host "[OK] Restored preserved SharpModMenu config files."
-    }
-}
-
-# Zip the staged plugin for convenience
-if (Test-Path $zipPath) {
-    Remove-Item $zipPath -Force
-}
-Compress-Archive -Path (Join-Path $counterStrikeSharpRoot '*') -DestinationPath $zipPath
-
-if (Test-Path $sharpModMenuPreservedDataRoot) {
-    Remove-Item -Recurse -Force $sharpModMenuPreservedDataRoot -ErrorAction SilentlyContinue
-}
-if (Test-Path $adminSentinelPreservedDataRoot) {
-    Remove-Item -Recurse -Force $adminSentinelPreservedDataRoot -ErrorAction SilentlyContinue
-}
-
-Write-Host "[OK] Build finished."
-Write-Host " - Folder: $pluginTarget"
-Write-Host " - Config: $adminSentinelConfigTarget"
+Write-Host '[OK] Build finished.'
+Write-Host " - Plugin: $pluginTarget"
+Write-Host " - Menu:   $menuPluginTarget"
+Write-Host " - API:    $menuApiTarget"
+Write-Host " - Config: $configTarget"
 Write-Host " - Zip:    $zipPath"
-

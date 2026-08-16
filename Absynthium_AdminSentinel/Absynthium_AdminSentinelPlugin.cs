@@ -1,27 +1,31 @@
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
-using CSSUniversalMenuAPI;
+using Absynthium_Menu;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Attributes;
+using CounterStrikeSharp.API.Core.Capabilities;
 using CounterStrikeSharp.API.Core.Translations;
 using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Cvars;
 using CounterStrikeSharp.API.Modules.Extensions;
+using CounterStrikeSharp.API.Modules.Menu;
 using CounterStrikeSharp.API.Modules.Timers;
 using Microsoft.Extensions.Logging;
 
 namespace Absynthium.AdminSentinel;
 
-[MinimumApiVersion(333)]
+[MinimumApiVersion(371)]
 public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
 {
     private const string PluginVersion = "1.0.0";
     private const string PluginConfigFileName = "admin_sentinel_config.json";
     private const string LegacyPluginConfigFileName = "admin_sentinel_config.jsonc";
     private const string PrimaryPluginConfigDirectoryName = "Absynthium_AdminSentinel";
+    private const int TerroristTeamNum = 2;
+    private const int CounterTerroristTeamNum = 3;
     private static readonly string[] SupportedPluginConfigFileNames = { PluginConfigFileName, LegacyPluginConfigFileName };
 
     private static readonly JsonSerializerOptions PluginConfigReadJsonOptions = new()
@@ -113,14 +117,16 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
 
     private ConVar? _svFullAlltalk;
     private bool _lastAlltalkState;
-    private int _lastRealPlayerCount;
+    private int _lastAutoAlltalkPlayerCount;
     private int _initializePlayersRetryCount;
     private bool _adminVoiceChannelEnabled;
     private bool _manualAlltalkOverrideEnabled;
-    private bool _sharpMenuWarningLogged;
+    private bool _menuWarningLogged;
+    private IMenuApi? _menuApi;
+    private readonly PluginCapability<IMenuApi?> _menuCapability = new("menu:nfcore");
     private PluginConfig _pluginConfig = new();
     private string _pluginConfigPath = string.Empty;
-    private readonly Dictionary<ulong, IMenu> _openSentinelMenus = new();
+    private readonly HashSet<ulong> _openSentinelMenuPlayers = new();
 
     public override string ModuleName => "Absynthium_AdminSentinel";
     public override string ModuleAuthor => "eVa>StrontiumDog (SourceMod), ported to CounterStrikeSharp";
@@ -146,7 +152,7 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
 
         _svFullAlltalk = ConVar.Find("sv_full_alltalk");
         _lastAlltalkState = GetAlltalkValueSafe();
-        _lastRealPlayerCount = GetRealPlayerCount();
+        _lastAutoAlltalkPlayerCount = GetAutoAlltalkPlayerCount();
         ApplyConfiguredFullAlltalkOnLoad();
         RegisterConfiguredCommands();
 
@@ -161,24 +167,31 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
 
     public override void Unload(bool hotReload)
     {
-        foreach (var menu in _openSentinelMenus.Values.ToList())
+        foreach (var player in Utilities.GetPlayers().Where(IsRealPlayer))
         {
+            if (!_openSentinelMenuPlayers.Contains(player.SteamID))
+            {
+                continue;
+            }
+
             try
             {
-                menu.Exit();
+                _menuApi?.CloseMenu(player);
             }
             catch
             {
                 // Ignore menu cleanup failures on unload.
             }
         }
-        _openSentinelMenus.Clear();
+        _openSentinelMenuPlayers.Clear();
         _states.Clear();
+        _menuApi = null;
     }
 
     public override void OnAllPluginsLoaded(bool hotReload)
     {
-        _ = EnsureSharpModMenuApi();
+        _menuApi = _menuCapability.Get();
+        _ = EnsureAbsynthiumMenuApi();
     }
 
     private void RegisterConfiguredCommands()
@@ -519,11 +532,11 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
         {
             var steamId = player!.SteamID;
             _states.Remove(steamId);
-            if (_openSentinelMenus.Remove(steamId, out var menu))
+            if (_openSentinelMenuPlayers.Remove(steamId))
             {
                 try
                 {
-                    menu.Exit();
+                    _menuApi?.CloseMenu(player);
                 }
                 catch
                 {
@@ -539,9 +552,11 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
 
     private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
     {
-        // Delay a bit so the round-start chat line is not lost.
+        // Delay a bit so team assignments and round-start chat are stable.
         AddTimer(1.0f, () =>
         {
+            EvaluateAndApplyAlltalkPolicy(announceThresholdCrossing: true);
+
             if (GetAlltalkValueSafe())
             {
                 BroadcastLocalized("status.alltalk.round_reminder");
@@ -670,29 +685,25 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
         ShowSentinelMenu(player);
     }
 
-    private void ShowSentinelMenu(CCSPlayerController player, int? preferredSelectionIndex = null)
+    private void ShowSentinelMenu(CCSPlayerController player)
     {
-        if (!EnsureSharpModMenuApi(player))
+        if (!EnsureAbsynthiumMenuApi(player))
         {
             return;
         }
 
         try
         {
-            TryCloseMenu(player);
-
-            var menu = UniversalMenu.CreateMenu(player);
-            menu.Title = TranslateFor(player, "menu.sentinel.title");
-            menu.PlayerCanClose = true;
-            _openSentinelMenus[player.SteamID] = menu;
+            var menu = _menuApi!.GetMenu(TranslateFor(player, "menu.sentinel.title"));
+            menu.ExitButton = true;
+            menu.PostSelectAction = PostSelectAction.Nothing;
+            _openSentinelMenuPlayers.Add(player.SteamID);
 
             var canEnemyMonitor = CanUseEnemyMonitor(player);
             var canTalkToServer = HasTalkToServerAccess(player);
             var canAlltalk = HasAlltalkAccess(player);
             var canAdminVoice = HasAdminVoiceCommandAccess(player);
             var state = GetState(player);
-            var itemIndex = 0;
-
             LogDebug("Opening menu for {Player} ({SteamId}) with permissions: enemyMonitor={EnemyMonitor}, talkToServer={TalkToServer}, alltalk={Alltalk}, adminVoice={AdminVoice}.",
                 player.PlayerName,
                 player.SteamID,
@@ -704,50 +715,40 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
             if (canEnemyMonitor)
             {
                 AddMenuItem(menu,
-                    itemIndex++,
                     BuildMenuToggleLine(player, "menu.sentinel.enemyvoice", state.EnemyVoiceEnabled),
-                    item => ExecuteMenuActionAndRefresh(item, ply => ToggleEnemyVoice(ply, null)));
+                    ply => ExecuteMenuActionAndRefresh(ply, target => ToggleEnemyVoice(target, null)));
 
                 AddMenuItem(menu,
-                    itemIndex++,
                     BuildMenuToggleLine(player, "menu.sentinel.enemychat", state.EnemyChatEnabled),
-                    item => ExecuteMenuActionAndRefresh(item, ply => ToggleEnemyChat(ply, null)));
+                    ply => ExecuteMenuActionAndRefresh(ply, target => ToggleEnemyChat(target, null)));
             }
 
             if (canTalkToServer)
             {
                 AddMenuItem(menu,
-                    itemIndex++,
                     BuildMenuToggleLine(player, "menu.sentinel.talktoserver", state.TalkToServerEnabled),
-                    item => ExecuteMenuActionAndRefresh(item, ply => ToggleTalkToServer(ply, null)));
+                    ply => ExecuteMenuActionAndRefresh(ply, target => ToggleTalkToServer(target, null)));
             }
 
             if (canAlltalk)
             {
                 AddMenuItem(menu,
-                    itemIndex++,
                     BuildMenuToggleLine(player, "menu.sentinel.alltalk", GetAlltalkValueSafe()),
-                    item => ExecuteMenuActionAndRefresh(item, ply => ToggleAlltalk(ply, null)));
+                    ply => ExecuteMenuActionAndRefresh(ply, target => ToggleAlltalk(target, null)));
             }
 
             if (canAdminVoice)
             {
                 AddMenuItem(menu,
-                    itemIndex++,
                     BuildMenuToggleLine(player, "menu.sentinel.adminvoice", _adminVoiceChannelEnabled),
-                    item => ExecuteMenuActionAndRefresh(item, ply => SetAdminVoiceChannel(ply, !_adminVoiceChannelEnabled, null)));
+                    ply => ExecuteMenuActionAndRefresh(ply, target => SetAdminVoiceChannel(target, !_adminVoiceChannelEnabled, null)));
             }
 
-            if (preferredSelectionIndex.HasValue)
-            {
-                TrySetMenuSelectionIndex(menu, preferredSelectionIndex.Value);
-            }
-
-            menu.Display();
+            menu.Open(player);
         }
         catch (Exception ex)
         {
-            Logger.LogWarning(ex, "Failed to open SharpModMenu menu for AdminSentinel.");
+            Logger.LogWarning(ex, "Failed to open Absynthium_Menu for AdminSentinel.");
             ReplyLocalized(player, null, "error.menu_unavailable");
         }
     }
@@ -765,19 +766,18 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
                HasAdminVoiceCommandAccess(player);
     }
 
-    private bool EnsureSharpModMenuApi(CCSPlayerController? notifyPlayer = null)
+    private bool EnsureAbsynthiumMenuApi(CCSPlayerController? notifyPlayer = null)
     {
-        if (UniversalMenu.DefaultDriver != null)
+        _menuApi ??= _menuCapability.Get();
+        if (_menuApi != null)
         {
             return true;
         }
 
-        if (!_sharpMenuWarningLogged)
+        if (!_menuWarningLogged)
         {
-            _sharpMenuWarningLogged = true;
-            var registeredDrivers = string.Join(", ", UniversalMenu.Drivers.Keys);
-            Logger.LogWarning("No CSSUniversalMenuAPI default driver is available. shared/SharpModMenu alone does not register a driver. Load plugin SharpModMenu from plugins/SharpModMenu. Registered drivers: {Drivers}",
-                string.IsNullOrWhiteSpace(registeredDrivers) ? "<none>" : registeredDrivers);
+            _menuWarningLogged = true;
+            Logger.LogWarning("Absynthium_Menu capability 'menu:nfcore' is unavailable. Load Absynthium_MenuCore and its shared Absynthium_MenuApi dependency.");
         }
 
         if (IsRealPlayer(notifyPlayer))
@@ -788,20 +788,13 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
         return false;
     }
 
-    private static void AddMenuItem(IMenu menu, int index, string title, Action<IMenuItem> onSelected)
+    private static void AddMenuItem(IMenu menu, string title, Action<CCSPlayerController> onSelected)
     {
-        var item = menu.CreateItem();
-        item.Title = title;
-        item.Enabled = true;
-        item.Context = index;
-        item.Selected += menuItem => onSelected(menuItem);
+        menu.AddMenuOption(title, (player, _) => onSelected(player));
     }
 
-    private void ExecuteMenuActionAndRefresh(IMenuItem selectedItem, Action<CCSPlayerController> action)
+    private void ExecuteMenuActionAndRefresh(CCSPlayerController player, Action<CCSPlayerController> action)
     {
-        var player = selectedItem.Player;
-        var selectedIndex = GetSelectedMenuIndex(selectedItem);
-
         action(player);
         Server.NextFrame(() =>
         {
@@ -810,70 +803,8 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
                 return;
             }
 
-            ShowSentinelMenu(player, selectedIndex);
+            ShowSentinelMenu(player);
         });
-    }
-
-    private static int? GetSelectedMenuIndex(IMenuItem selectedItem)
-    {
-        if (selectedItem.Context is int contextIndex && contextIndex >= 0)
-        {
-            return contextIndex;
-        }
-
-        var selectionProperty = selectedItem.Menu.GetType().GetProperty("SelectionIndex", BindingFlags.Public | BindingFlags.Instance);
-        if (selectionProperty?.PropertyType != typeof(int) || !selectionProperty.CanRead)
-        {
-            return null;
-        }
-
-        try
-        {
-            var rawValue = selectionProperty.GetValue(selectedItem.Menu);
-            return rawValue is int selectedIndex && selectedIndex >= 0 ? selectedIndex : null;
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private static void TrySetMenuSelectionIndex(IMenu menu, int selectionIndex)
-    {
-        if (selectionIndex < 0)
-        {
-            return;
-        }
-
-        var selectionProperty = menu.GetType().GetProperty("SelectionIndex", BindingFlags.Public | BindingFlags.Instance);
-        if (selectionProperty?.PropertyType != typeof(int) || !selectionProperty.CanWrite)
-        {
-            return;
-        }
-
-        try
-        {
-            selectionProperty.SetValue(menu, selectionIndex);
-        }
-        catch
-        {
-            // Ignore unsupported menu driver behavior.
-        }
-    }
-
-    private void TryCloseMenu(CCSPlayerController player)
-    {
-        try
-        {
-            if (_openSentinelMenus.Remove(player.SteamID, out var menu))
-            {
-                menu.Exit();
-            }
-        }
-        catch (Exception ex)
-        {
-            Logger.LogDebug(ex, "Failed to close AdminSentinel menu session.");
-        }
     }
 
     private string BuildMenuToggleLine(CCSPlayerController player, string labelKey, bool enabled)
@@ -1433,14 +1364,14 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
         return _svFullAlltalk != null;
     }
 
-    private int GetRealPlayerCount()
+    private int GetAutoAlltalkPlayerCount()
     {
         try
         {
             var count = 0;
             foreach (var player in Utilities.GetPlayers())
             {
-                if (IsRealPlayer(player))
+                if (IsAutoAlltalkCountedPlayer(player))
                 {
                     count++;
                 }
@@ -1451,11 +1382,11 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
         catch (NativeException ex) when (ex.Message.Contains("Global Variables not initialized yet", StringComparison.OrdinalIgnoreCase))
         {
             // Can happen during plugin load very early in map lifecycle.
-            return _lastRealPlayerCount;
+            return _lastAutoAlltalkPlayerCount;
         }
     }
 
-    private bool GetConfiguredAlltalkValue(int realPlayerCount)
+    private bool GetConfiguredAlltalkValue(int autoAlltalkPlayerCount)
     {
         var autoMaxPlayers = Math.Max(0, _pluginConfig.AutoAlltalkMaxPlayers);
         if (autoMaxPlayers <= 0)
@@ -1463,7 +1394,7 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
             return _pluginConfig.FullAlltalkEnabled;
         }
 
-        return realPlayerCount <= autoMaxPlayers;
+        return autoAlltalkPlayerCount <= autoMaxPlayers;
     }
 
     private void EvaluateAndApplyAlltalkPolicy(bool announceThresholdCrossing)
@@ -1473,17 +1404,17 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
             return;
         }
 
-        var realPlayerCount = GetRealPlayerCount();
+        var autoAlltalkPlayerCount = GetAutoAlltalkPlayerCount();
         var autoMaxPlayers = Math.Max(0, _pluginConfig.AutoAlltalkMaxPlayers);
-        var crossedUp = autoMaxPlayers > 0 && _lastRealPlayerCount <= autoMaxPlayers && realPlayerCount > autoMaxPlayers;
-        var crossedDown = autoMaxPlayers > 0 && _lastRealPlayerCount > autoMaxPlayers && realPlayerCount <= autoMaxPlayers;
-        var shouldApplyPolicy = !_manualAlltalkOverrideEnabled && autoMaxPlayers > 0 && (crossedUp || crossedDown);
+        var crossedUp = autoMaxPlayers > 0 && _lastAutoAlltalkPlayerCount <= autoMaxPlayers && autoAlltalkPlayerCount > autoMaxPlayers;
+        var crossedDown = autoMaxPlayers > 0 && _lastAutoAlltalkPlayerCount > autoMaxPlayers && autoAlltalkPlayerCount <= autoMaxPlayers;
+        var shouldApplyPolicy = !_manualAlltalkOverrideEnabled && autoMaxPlayers > 0;
 
         try
         {
             if (shouldApplyPolicy)
             {
-                var configuredValue = GetConfiguredAlltalkValue(realPlayerCount);
+                var configuredValue = GetConfiguredAlltalkValue(autoAlltalkPlayerCount);
                 var currentValue = GetAlltalkValue();
                 if (currentValue != configuredValue)
                 {
@@ -1501,15 +1432,15 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
             {
                 if (crossedUp)
                 {
-                    BroadcastLocalized("status.alltalk.auto_disabled", realPlayerCount, autoMaxPlayers);
+                    BroadcastLocalized("status.alltalk.auto_disabled", autoAlltalkPlayerCount, autoMaxPlayers);
                 }
                 else if (crossedDown)
                 {
-                    BroadcastLocalized("status.alltalk.auto_enabled", realPlayerCount, autoMaxPlayers);
+                    BroadcastLocalized("status.alltalk.auto_enabled", autoAlltalkPlayerCount, autoMaxPlayers);
                 }
             }
 
-            _lastRealPlayerCount = realPlayerCount;
+            _lastAutoAlltalkPlayerCount = autoAlltalkPlayerCount;
         }
         catch (Exception ex)
         {
@@ -1524,7 +1455,7 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
             return;
         }
 
-        var targetValue = GetConfiguredAlltalkValue(_lastRealPlayerCount);
+        var targetValue = GetConfiguredAlltalkValue(_lastAutoAlltalkPlayerCount);
 
         bool currentValue;
         try
@@ -1662,6 +1593,12 @@ public sealed class Absynthium_AdminSentinelPlugin : BasePlugin
     private static bool IsRealPlayer(CCSPlayerController? player)
     {
         return player is { IsValid: true } && !player.IsBot && !player.IsHLTV;
+    }
+
+    private static bool IsAutoAlltalkCountedPlayer(CCSPlayerController? player)
+    {
+        return IsRealPlayer(player) &&
+               (player!.TeamNum == TerroristTeamNum || player.TeamNum == CounterTerroristTeamNum);
     }
 }
 

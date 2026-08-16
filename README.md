@@ -23,18 +23,16 @@ Port CounterStrikeSharp du plugin SourceMod `AdminSentinel`.
 
 ## Build
 
+Le dépôt `Absynthium_Menu` doit être présent à côté de ce dépôt.
+
 ```powershell
 dotnet build .\Absynthium_AdminSentinel\Absynthium_AdminSentinel.csproj
 ```
 
-## DÃ©pendances menu
+## Dépendance menu
 
-- Le menu `css_sentinel` utilise `SharpModMenu` via `CSSUniversalMenuAPI`.
-- `SharpModMenu` doit Ãªtre chargÃ© sur le serveur pour ouvrir le menu Sentinel.
-- `compile.ps1` build aussi `SharpModMenu` (si le repo voisin `../SharpModMenu` existe) et le stage dans:
-  - `compiled/counterstrikesharp/plugins/SharpModMenu`
-  - `compiled/counterstrikesharp/shared/SharpModMenu`
-- `CSSUniversalMenuAPI.dll` est stage dans:
-  - `compiled/counterstrikesharp/shared/CSSUniversalMenuAPI` (format shared chargeable par CounterStrikeSharp)
-  - `compiled/counterstrikesharp/shared/SharpModMenu` (copie de compatibilitÃ©)
-
+- Le menu `css_sentinel` utilise la capability `menu:nfcore` d'`Absynthium_Menu`.
+- `Absynthium_MenuCore` doit être chargé sur le serveur avec `Absynthium_MenuApi` dans le dossier `shared`.
+- `compile.ps1` compile aussi le dépôt voisin `../Absynthium_Menu` et l'intègre au package final dans :
+  - `compiled/counterstrikesharp/plugins/Absynthium_MenuCore`
+  - `compiled/counterstrikesharp/shared/Absynthium_MenuApi`

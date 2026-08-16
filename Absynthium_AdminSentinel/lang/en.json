@@ -5,7 +5,7 @@
   "error.only_ingame": "{darkred}This command can only be used in-game.",
   "error.alltalk_missing": "{white}Unable to find sv_full_alltalk.",
   "error.admin_voice_usage": "{white}Usage: admin_voice <0|1>",
-  "error.menu_unavailable": "{darkred}Sentinel menu is unavailable (SharpModMenu/CSSUniversalMenuAPI driver missing).",
+  "error.menu_unavailable": "{darkred}Sentinel menu is unavailable (Absynthium_Menu is missing).",
   "command.enemyvoice.enabled": "{purple}{0} {green}enabled {white}enemy voice monitoring.",
   "command.enemyvoice.disabled": "{purple}{0} {darkred}disabled {white}enemy voice monitoring.",
   "command.enemychat.enabled": "{purple}{0} {green}enabled {white}enemy chat monitoring.",
@@ -37,4 +37,3 @@
   "status.alltalk.auto_enabled": "{red}AllTalk {darkred}auto-enabled {white}({0}/{1} players).",
   "status.enemyvoice.reenabled": "{white}Enemy voice monitoring {green}re-enabled."
 }
-

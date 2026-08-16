@@ -2,7 +2,7 @@
   "version": 3,
   "targets": {
     "net10.0": {
-      "CounterStrikeSharp.API/1.0.369": {
+      "CounterStrikeSharp.API/1.0.371": {
         "type": "package",
         "dependencies": {
           "FastGenericNew": "3.3.1",
@@ -27,22 +27,6 @@
         "runtime": {
           "lib/net10.0/CounterStrikeSharp.API.dll": {
             "related": ".runtimeconfig.json;.xml"
-          }
-        }
-      },
-      "CSSUniversalMenuAPI/0.4.0": {
-        "type": "package",
-        "dependencies": {
-          "CounterStrikeSharp.API": "1.0.316"
-        },
-        "compile": {
-          "lib/net8.0/CSSUniversalMenuAPI.dll": {
-            "related": ".xml"
-          }
-        },
-        "runtime": {
-          "lib/net8.0/_._": {
-            "related": ".xml"
           }
         }
       },
@@ -827,35 +811,35 @@
             "related": ".xml"
           }
         }
+      },
+      "Absynthium_MenuApi/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v10.0",
+        "dependencies": {
+          "CounterStrikeSharp.API": "1.0.371"
+        },
+        "compile": {
+          "bin/placeholder/Absynthium_MenuApi.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/Absynthium_MenuApi.dll": {}
+        }
       }
     }
   },
   "libraries": {
-    "CounterStrikeSharp.API/1.0.369": {
-      "sha512": "lecPxli/kJ5nczUWmnLLsMFRJai0/Lz5UMJ2Z2+qi66Lea+HNsIO729WXidu4B1tQjgtgTyF+Bxu75HpkF6idA==",
+    "CounterStrikeSharp.API/1.0.371": {
+      "sha512": "K9zmwFh+YGkuZaz0d1AY6/Ec1I1NVrCdNlL4OKFQ0fWhHnCfL7uPAsvan3qR6aHLDkY7U4hjfwrHErY40NKQxQ==",
       "type": "package",
-      "path": "counterstrikesharp.api/1.0.369",
+      "path": "counterstrikesharp.api/1.0.371",
       "files": [
         ".nupkg.metadata",
         ".signature.p7s",
-        "counterstrikesharp.api.1.0.369.nupkg.sha512",
+        "counterstrikesharp.api.1.0.371.nupkg.sha512",
         "counterstrikesharp.api.nuspec",
         "lib/net10.0/CounterStrikeSharp.API.dll",
         "lib/net10.0/CounterStrikeSharp.API.runtimeconfig.json",
         "lib/net10.0/CounterStrikeSharp.API.xml"
-      ]
-    },
-    "CSSUniversalMenuAPI/0.4.0": {
-      "sha512": "7Lnx14rUlr8feB/ByiZWBTbHTUlCLUFkUMK1i64Z+zZgG6xa5PCkVODhh/5iPWd04+Nw5Czao94g5V87PjDmuw==",
-      "type": "package",
-      "path": "cssuniversalmenuapi/0.4.0",
-      "files": [
-        ".nupkg.metadata",
-        ".signature.p7s",
-        "cssuniversalmenuapi.0.4.0.nupkg.sha512",
-        "cssuniversalmenuapi.nuspec",
-        "lib/net8.0/CSSUniversalMenuAPI.dll",
-        "lib/net8.0/CSSUniversalMenuAPI.xml"
       ]
     },
     "FastGenericNew/3.3.1": {
@@ -2201,12 +2185,17 @@
         "tomlyn.0.19.0.nupkg.sha512",
         "tomlyn.nuspec"
       ]
+    },
+    "Absynthium_MenuApi/1.0.0": {
+      "type": "project",
+      "path": "../../Absynthium_Menu/Absynthium_MenuApi/Absynthium_MenuApi.csproj",
+      "msbuildProject": "../../Absynthium_Menu/Absynthium_MenuApi/Absynthium_MenuApi.csproj"
     }
   },
   "projectFileDependencyGroups": {
     "net10.0": [
-      "CSSUniversalMenuAPI >= 0.4.0",
-      "CounterStrikeSharp.API >= 1.0.369"
+      "Absynthium_MenuApi >= 1.0.0",
+      "CounterStrikeSharp.API >= 1.0.371"
     ]
   },
   "packageFolders": {
@@ -2233,7 +2222,11 @@
       "frameworks": {
         "net10.0": {
           "targetAlias": "net10.0",
-          "projectReferences": {}
+          "projectReferences": {
+            "C:\\Users\\micka\\Documents\\GitHub\\Absynthium_Menu\\Absynthium_MenuApi\\Absynthium_MenuApi.csproj": {
+              "projectPath": "C:\\Users\\micka\\Documents\\GitHub\\Absynthium_Menu\\Absynthium_MenuApi\\Absynthium_MenuApi.csproj"
+            }
+          }
         }
       },
       "warningProperties": {
@@ -2252,15 +2245,9 @@
       "net10.0": {
         "targetAlias": "net10.0",
         "dependencies": {
-          "CSSUniversalMenuAPI": {
-            "include": "Compile, Build, Native, ContentFiles, Analyzers, BuildTransitive",
-            "suppressParent": "None",
-            "target": "Package",
-            "version": "[0.4.0, )"
-          },
           "CounterStrikeSharp.API": {
             "target": "Package",
-            "version": "[1.0.369, )"
+            "version": "[1.0.371, )"
           }
         },
         "imports": [
